@@ -1,0 +1,50 @@
+name: Build Docker image
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build image
+        run: |
+          docker build --platform linux/amd64 \
+            --tag homelab-mcp:latest \
+            --tag "homelab-mcp:$GITHUB_SHA" .
+
+      - name: Check container health
+        run: |
+          container_id="$(docker run --detach --publish 127.0.0.1::8080 \
+            --env HOMELAB_MCP_TOKEN=ci-smoke-test homelab-mcp:latest)"
+          trap 'docker rm --force "$container_id" >/dev/null' EXIT
+
+          address="$(docker port "$container_id" 8080/tcp)"
+          if ! curl --fail --silent --show-error --max-time 5 \
+            --retry 10 --retry-connrefused --retry-delay 1 "http://$address/healthz"; then
+            docker logs "$container_id"
+            exit 1
+          fi
+
+      - name: Export image
+        run: |
+          docker save --output "$RUNNER_TEMP/homelab-mcp.tar" \
+            homelab-mcp:latest "homelab-mcp:$GITHUB_SHA"
+
+      - name: Upload image archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: homelab-mcp-linux-amd64-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/homelab-mcp.tar
+          if-no-files-found: error
