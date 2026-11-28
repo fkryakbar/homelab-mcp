@@ -27,19 +27,22 @@ Server mendengarkan di `127.0.0.1:8080`. Untuk pengembangan di PowerShell, set k
 
 ## Docker dari GitHub Actions
 
-Workflow **Build Docker image** berjalan pada push atau saat dipicu manual. Workflow membangun image Linux AMD64, memeriksa `/healthz` dari host, lalu mengunggah artefak `homelab-mcp-linux-amd64-1` pada percobaan pertama. Unduh artefak dari halaman run dan ekstrak `homelab-mcp.tar`. [Mengunduh artefak workflow](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts)
+Workflow **Build and publish Docker image** membangun image Linux AMD64 dan memeriksa `/healthz`. Run dari default branch memublikasikan image ke **Packages** sebagai `ghcr.io/<owner>/<repo>:latest` dengan `GITHUB_TOKEN` bawaan Actions. Gunakan huruf kecil untuk nama owner dan repo pada alamat image. [Publikasi ke GitHub Container Registry](https://docs.github.com/en/actions/tutorials/publish-packages/publish-docker-images#publishing-images-to-github-packages)
 
-Buat `/etc/homelab-mcp.env` seperti contoh di atas. Tulis nilai JSON `HOMELAB_DEVICE_TOKENS` langsung setelah tanda sama dengan. Dengan port host 8080 tersedia, muat image dan jalankan container di VPS.
+Buat `/etc/homelab-mcp.env` seperti contoh di atas. Untuk package privat, login di VPS dengan `sudo docker login ghcr.io --username AKUN_GITHUB` dan masukkan token GitHub classic dengan cakupan `read:packages`. Isi alamat image sesuai repo, lalu jalankan perintah berikut saat port host 8080 tersedia. [Autentikasi GHCR](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#authenticating-to-the-container-registry)
 
 ```sh
-sudo docker load --input homelab-mcp.tar
+image=ghcr.io/owner/homelab-mcp:latest
+sudo docker pull "$image"
 sudo docker run --detach --name homelab-mcp --restart unless-stopped \
   --env-file /etc/homelab-mcp.env \
   --publish 127.0.0.1:8080:8080 \
-  homelab-mcp:latest
+  "$image"
 ```
 
-Image juga memuat tag `homelab-mcp:<commit-sha>`. Di dalam container, `HOMELAB_LISTEN_ADDR` disetel ke `0.0.0.0:8080`. Port yang dipublikasikan dapat dijangkau Caddy di loopback host. [Publikasi port Docker](https://docs.docker.com/get-started/docker-concepts/running-containers/publishing-ports/)
+Setiap build yang lulus pemeriksaan juga menyediakan arsip `homelab-mcp.tar` pada artefak run. Setelah mengekstrak arsip, jalankan `sudo docker load --input homelab-mcp.tar` untuk memuat tag lokal `homelab-mcp:latest` dan tag SHA commit. [Mengunduh artefak workflow](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts)
+
+Di dalam container, `HOMELAB_LISTEN_ADDR` disetel ke `0.0.0.0:8080`. Port host `127.0.0.1:8080` dapat dijangkau Caddy di VPS. [Publikasi port Docker](https://docs.docker.com/get-started/docker-concepts/running-containers/publishing-ports/)
 
 ## VPS dengan Caddy
 
